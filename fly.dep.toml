@@ -1,0 +1,10 @@
+app = "pay2own-dep"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.dep"
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1

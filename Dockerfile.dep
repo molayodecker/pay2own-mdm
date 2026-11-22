@@ -1,0 +1,30 @@
+FROM debian:bookworm-slim AS fetch
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+  && rm -rf /var/lib/apt/lists/*
+
+ARG NANODEP_VERSION=v0.7.0
+
+WORKDIR /src
+RUN set -eu \
+  && mkdir -p /out \
+  && curl -fsSL -o nanodep.zip "https://github.com/micromdm/nanodep/releases/download/${NANODEP_VERSION}/nanodep-linux-amd64-${NANODEP_VERSION}.zip" \
+  && unzip -q nanodep.zip -d nanodep-src \
+  && find nanodep-src -type f -name 'depserver-linux-*' -exec cp {} /out/depserver \; \
+  && chmod 755 /out/depserver \
+  && test -s /out/depserver
+
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=fetch /out/depserver /usr/local/bin/depserver
+COPY start-dep.sh /start-dep.sh
+
+RUN chmod 755 /start-dep.sh /usr/local/bin/depserver
+
+EXPOSE 9001
+ENTRYPOINT ["/start-dep.sh"]

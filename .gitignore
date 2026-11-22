@@ -1,0 +1,23 @@
+# Secrets, keys, and enrollment profiles. Never commit these.
+mdm.env
+depot/
+push/
+*.pem
+*.key
+*.p12
+*.p7m
+enroll*.mobileconfig
+nanodep/db/
+
+# Local database dumps and encrypted backups.
+*.sql
+!schema/*.sql
+*.gpg
+*.zip
+
+# macOS release binaries. The images download the Linux builds.
+*-darwin-arm64
+nanodep/nanodep-darwin-arm64-v0.7.0/
+
+__pycache__/
+*.pyc
