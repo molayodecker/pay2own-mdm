@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,6 +43,9 @@ func TestProfileHandlerServesEnrollmentProfile(t *testing.T) {
 		res.Body.Close()
 		if res.StatusCode != http.StatusOK {
 			t.Fatalf("%s status %d", method, res.StatusCode)
+		}
+		if res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatal("profile must not be cached")
 		}
 		if ct := res.Header.Get("Content-Type"); ct != contentType {
 			t.Fatalf("%s content-type %q", method, ct)
@@ -238,7 +242,10 @@ func throwawayNanoMDMDB(t *testing.T) string {
 
 	admin, err := pgx.Connect(ctx, adminDSN)
 	if err != nil {
-		t.Skipf("postgres unavailable: %v", err)
+		if os.Getenv("NANOMDM_TEST_ADMIN_DSN") != "" {
+			t.Fatal("configured test database unavailable")
+		}
+		t.Skip("local postgres unavailable")
 	}
 	defer admin.Close(ctx)
 
@@ -257,7 +264,12 @@ func throwawayNanoMDMDB(t *testing.T) string {
 		_, _ = dropAdmin.Exec(dropCtx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 	})
 
-	dsn := "postgres:///" + name + "?host=/tmp"
+	target, err := url.Parse(adminDSN)
+	if err != nil || (target.Scheme != "postgres" && target.Scheme != "postgresql") || target.Query().Has("dbname") {
+		t.Fatal("expected a PostgreSQL URL with database in the path")
+	}
+	target.Path = "/" + name
+	dsn := target.String()
 	schema, err := os.ReadFile(filepath.Join("..", "..", "schema", "nanomdm.sql"))
 	if err != nil {
 		t.Fatal(err)

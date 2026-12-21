@@ -71,6 +71,7 @@ type profileSource struct {
 }
 
 func (s *profileSource) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	switch r.Method {
 	case http.MethodGet, http.MethodPost, http.MethodHead:
 	default:

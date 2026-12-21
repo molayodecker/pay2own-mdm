@@ -1,0 +1,38 @@
+name: Enrollment
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  enrollment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build MDM and extract the pinned NanoMDM binary
+        run: |
+          sh -n start-mdm.sh
+          docker build -t mdm-test .
+          container=$(docker create mdm-test)
+          docker cp "$container:/usr/local/bin/nanomdm" "$RUNNER_TEMP/nanomdm"
+          docker rm "$container"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Test enrollment before and after push certificate upload
+        env:
+          NANOMDM_TEST_ADMIN_DSN: postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable
+        run: |
+          command -v nanomdm
+          go test -v -count=1 ./...
+          go vet ./...
