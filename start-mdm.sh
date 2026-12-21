@@ -5,7 +5,6 @@
 set -eu
 
 : "${SCEP_CHALLENGE:?SCEP_CHALLENGE is required}"
-: "${PUSH_TOPIC:?PUSH_TOPIC is required}"
 : "${NANOMDM_API:?NANOMDM_API is required}"
 : "${NANOMDM_STORAGE_DSN:?NANOMDM_STORAGE_DSN is required}"
 
@@ -68,10 +67,13 @@ unset NANOMDM_API NANOMDM_STORAGE NANOMDM_STORAGE_DSN NANOMDM_CA NANOMDM_LISTEN
   -storage-dsn "$storage_dsn" \
   -listen "$nanomdm_listen" &
 nanomdm_pid=$!
-unset api storage_dsn
+unset storage_dsn
 
-/usr/local/bin/enrollserver &
+# The enroll server can start before the push certificate is uploaded.
+# It reads PUSH_TOPIC when that secret exists, otherwise it asks NanoMDM.
+NANOMDM_API="$api" NANOMDM_URL="http://${nanomdm_listen}" /usr/local/bin/enrollserver &
 enroll_pid=$!
+unset api
 
 /usr/local/bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
 caddy_pid=$!

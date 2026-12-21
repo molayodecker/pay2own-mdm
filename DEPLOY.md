@@ -194,10 +194,9 @@ Public:
 curl -s -o /dev/null -w "%{http_code}\n" https://mdm.pay2own.app/version
 curl -s -o /dev/null -w "%{http_code}\n" "https://mdm.pay2own.app/scep?operation=GetCACaps"
 curl -s -o /dev/null -w "%{http_code}\n" https://mdm.pay2own.app/v1/pushcert
-curl -s -o /dev/null -w "%{http_code} %{content_type}\n" -X POST https://mdm.pay2own.app/mdm/enroll
 ```
 
-Expected: `200`, `200`, `404`, then `200 application/x-apple-aspen-config`. `/version` also returns `{"version":"v0.9.0"}`. GetCACaps returns capability names such as `SHA-256` and `AES`. `/mdm/enroll` returns the enrollment profile. Do not print that body; it contains the SCEP challenge.
+Expected: `200`, `200`, `404`. `/version` also returns `{"version":"v0.9.0"}`. GetCACaps returns capability names such as `SHA-256` and `AES`. `/mdm/enroll` stays unavailable until the push certificate in step 8 is uploaded.
 
 Private API, from a laptop, through the WireGuard proxy. This is not a public route.
 
@@ -232,6 +231,14 @@ com.apple.mgmt.External.0590c93e-4d6c-4c74-8349-e3243d0bde53
 ```
 
 That topic is the public UID on the certificate. The key never goes in the response. Delete `/tmp/pushcert-result.json` after you have copied the topic down if you do not want it sitting in `/tmp`.
+
+The enroll server reads that topic from NanoMDM. `PUSH_TOPIC` is optional. An existing deploy does not need a new secret for this upgrade. After the certificate is uploaded:
+
+```sh
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" -X POST https://mdm.pay2own.app/mdm/enroll
+```
+
+Expected: `200 application/x-apple-aspen-config`. Do not print that body; it contains the SCEP challenge.
 
 ## 9. Load a fresh Apple Business token
 
@@ -333,4 +340,4 @@ docker build --platform linux/amd64 -t pay2own-mdm:test .
 docker build --platform linux/amd64 -f Dockerfile.dep -t pay2own-dep:test .
 ```
 
-`/version` on port 8080 should return 200. `http://127.0.0.1:8080/v1/pushcert` should return 404. `POST http://127.0.0.1:8080/mdm/enroll` should return 200 and `application/x-apple-aspen-config`. Inside the container, `http://127.0.0.1:9000/v1/pushcert` should return 401.
+`/version` on port 8080 should return 200. `http://127.0.0.1:8080/v1/pushcert` should return 404. Inside the container, `http://127.0.0.1:9000/v1/pushcert` should return 401. The image must start without `PUSH_TOPIC`. Before a push certificate is uploaded, `POST http://127.0.0.1:8080/mdm/enroll` returns 503.
