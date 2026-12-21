@@ -8,10 +8,10 @@ Nothing in this runbook has been run against Fly or `pay2own-db`. Stop at the ap
 
 | App | Config | What it runs | Reachable as |
 | --- | --- | --- | --- |
-| `pay2own-mdm` | `fly.toml` | NanoMDM v0.9.0 on port 9000, SCEP v2.3.0 on `127.0.0.1:8081`, Caddy on 8080 | Public `https://mdm.pay2own.com`. API only at `pay2own-mdm.internal:9000` |
+| `pay2own-mdm` | `fly.toml` | NanoMDM v0.9.0 on port 9000, SCEP v2.3.0 on `127.0.0.1:8081`, enroll server on `127.0.0.1:8082`, Caddy on 8080 | Public `https://mdm.pay2own.app`. API only at `pay2own-mdm.internal:9000` |
 | `pay2own-dep` | `fly.dep.toml` | nanodep v0.7.0 depserver on port 9001 | `pay2own-dep.internal:9001` only. No public service |
 
-Caddy is the only published port. It proxies `/mdm` and `/version` to NanoMDM and `/scep` to SCEP, and answers 404 for `/v1/` and every other path. SCEP is bound to localhost, so it is not on the private network except through Caddy. NanoMDM binds to the machine's `fly-local-6pn` address, which is what `pay2own-mdm.internal` and `fly proxy` use.
+Caddy is the only published port. It proxies `/mdm/enroll` to the enroll server, `/mdm` and `/version` to NanoMDM, and `/scep` to SCEP, and answers 404 for `/v1/` and every other path. SCEP and the enroll server are bound to localhost, so they are not on the private network except through Caddy. NanoMDM binds to the machine's `fly-local-6pn` address, which is what `pay2own-mdm.internal` and `fly proxy` use.
 
 The SCEP depot is the Fly volume `scep_depot` mounted at `/var/scep/depot`. The first boot runs `scepserver ca -init` when `ca.pem` or `ca.key` is missing. Later deploys keep that CA. Deleting the volume means every enrolled iPhone must enroll again.
 
@@ -21,16 +21,17 @@ The SCEP depot is the Fly volume `scep_depot` mounted at `/var/scep/depot`. The 
 
 | File | Role |
 | --- | --- |
-| `Dockerfile` | Linux amd64 image: NanoMDM v0.9.0, scepserver v2.3.0, Caddy 2.10.2 |
+| `Dockerfile` | Linux amd64 image: NanoMDM v0.9.0, scepserver v2.3.0, Caddy 2.10.2, enroll server |
 | `Dockerfile.dep` | Linux amd64 image: depserver v0.7.0 |
-| `start-mdm.sh` | Creates the CA on an empty volume, then supervises SCEP, NanoMDM, and Caddy |
+| `start-mdm.sh` | Creates the CA on an empty volume, then supervises SCEP, NanoMDM, the enroll server, and Caddy |
 | `start-dep.sh` | Starts depserver on the private address |
 | `Caddyfile` | Public routes and the `/v1/` block |
 | `fly.toml` | `pay2own-mdm` service, health check, volume |
 | `fly.dep.toml` | `pay2own-dep`, private only |
 | `schema/nanomdm.sql` | Official NanoMDM v0.9.0 Postgres schema |
 | `schema/nanodep.sql` | Official nanodep v0.7.0 Postgres schema |
-| `scripts/gen-enroll-profile.py` | Writes `enroll.mobileconfig` for `https://mdm.pay2own.com` |
+| `cmd/enrollprofile` | Go command that writes `enroll.mobileconfig` for `https://mdm.pay2own.app` |
+| `cmd/enrollserver` | Serves that same profile at `/mdm/enroll` |
 | `.dockerignore` | Keeps keys, `mdm.env`, the depot, and local binaries out of the image |
 
 Local `mdm.env` values stay on the Mac. Production gets new random values.
@@ -176,11 +177,11 @@ Same sequence as the backend hostname. Addresses change, so read them instead of
 fly ips list -a pay2own-mdm
 ```
 
-Create DNS-only records for `mdm.pay2own.com`. Do not proxy them. Use the A and AAAA values from `fly ips list`.
+Create DNS-only records for `mdm.pay2own.app`. Do not proxy them. Use the A and AAAA values from `fly ips list`.
 
 ```sh
-fly certs add mdm.pay2own.com -a pay2own-mdm
-fly certs check mdm.pay2own.com -a pay2own-mdm
+fly certs add mdm.pay2own.app -a pay2own-mdm
+fly certs check mdm.pay2own.app -a pay2own-mdm
 ```
 
 `Status = Issued` means Let's Encrypt finished.
@@ -190,12 +191,12 @@ fly certs check mdm.pay2own.com -a pay2own-mdm
 Public:
 
 ```sh
-curl -s -o /dev/null -w "%{http_code}\n" https://mdm.pay2own.com/version
-curl -s -o /dev/null -w "%{http_code}\n" "https://mdm.pay2own.com/scep?operation=GetCACaps"
-curl -s -o /dev/null -w "%{http_code}\n" https://mdm.pay2own.com/v1/pushcert
+curl -s -o /dev/null -w "%{http_code}\n" https://mdm.pay2own.app/version
+curl -s -o /dev/null -w "%{http_code}\n" "https://mdm.pay2own.app/scep?operation=GetCACaps"
+curl -s -o /dev/null -w "%{http_code}\n" https://mdm.pay2own.app/v1/pushcert
 ```
 
-Expected: `200`, `200`, `404`. `/version` also returns `{"version":"v0.9.0"}`. GetCACaps returns capability names such as `SHA-256` and `AES`.
+Expected: `200`, `200`, `404`. `/version` also returns `{"version":"v0.9.0"}`. GetCACaps returns capability names such as `SHA-256` and `AES`. `/mdm/enroll` stays unavailable until the push certificate in step 8 is uploaded.
 
 Private API, from a laptop, through the WireGuard proxy. This is not a public route.
 
@@ -212,7 +213,7 @@ Expected: `200`, then `401` before the certificate is uploaded. `401` means the 
 
 ## 8. Upload the push certificate
 
-Use the existing `push/push.pem` and `push/push.key`. Do this through `fly proxy 9000:9000 -a pay2own-mdm`, not through `https://mdm.pay2own.com`. Read `NANOMDM_API` into a variable and do not print it.
+Use the existing `push/push.pem` and `push/push.key`. Do this through `fly proxy 9000:9000 -a pay2own-mdm`, not through `https://mdm.pay2own.app`. Read `NANOMDM_API` into a variable and do not print it.
 
 ```sh
 set +x
@@ -230,6 +231,14 @@ com.apple.mgmt.External.0590c93e-4d6c-4c74-8349-e3243d0bde53
 ```
 
 That topic is the public UID on the certificate. The key never goes in the response. Delete `/tmp/pushcert-result.json` after you have copied the topic down if you do not want it sitting in `/tmp`.
+
+The enroll server reads that topic from the `push_certs` row NanoMDM stored. NanoMDM v0.9.0 has no GET for `/v1/pushcert`. `PUSH_TOPIC` is optional. An existing deploy does not need a new secret for this upgrade. After the certificate is uploaded:
+
+```sh
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" -X POST https://mdm.pay2own.app/mdm/enroll
+```
+
+Expected: `200 application/x-apple-aspen-config`. Do not print that body; it contains the SCEP challenge.
 
 ## 9. Load a fresh Apple Business token
 
@@ -282,17 +291,16 @@ Expected JSON includes `"server_name":"Pay2Own"`, `"org_name":"Instaclean, Inc"`
 
 ## 10. Enrollment profile
 
-Remove the old Pay2Own profile on the test iPhone first (Settings, General, VPN & Device Management). Enroll once, after `mdm.pay2own.com` is issued and the checks above pass.
+Remove the old Pay2Own profile on the test iPhone first (Settings, General, VPN & Device Management). Enroll once, after `mdm.pay2own.app` is issued and the checks above pass.
 
 ```sh
 set +x
 export SCEP_CHALLENGE="$(fly ssh console -a pay2own-mdm -C 'printenv SCEP_CHALLENGE')"
-export PUSH_TOPIC="$(python3 -c 'import json; print(json.load(open("/tmp/pushcert-result.json"))["topic"])')"
-python3 scripts/gen-enroll-profile.py -o enroll.mobileconfig
+go run ./cmd/enrollprofile -topic-file /tmp/pushcert-result.json -o enroll.mobileconfig
 unset SCEP_CHALLENGE
 ```
 
-`enroll.mobileconfig` is gitignored. It contains the production SCEP challenge. AirDrop or email it to the test iPhone, install it, then delete the local copy when you are done with it. The profile uses `https://mdm.pay2own.com/scep` and `https://mdm.pay2own.com/mdm`.
+`enroll.mobileconfig` is gitignored. It contains the production SCEP challenge. AirDrop or email it to the test iPhone, install it, then delete the local copy when you are done with it. The profile uses `https://mdm.pay2own.app/scep` and `https://mdm.pay2own.app/mdm`. Automated Device Enrollment downloads the same profile from `https://mdm.pay2own.app/mdm/enroll`. That URL accepts `GET` and `POST`.
 
 ## 11. Backups
 
@@ -332,4 +340,4 @@ docker build --platform linux/amd64 -t pay2own-mdm:test .
 docker build --platform linux/amd64 -f Dockerfile.dep -t pay2own-dep:test .
 ```
 
-`/version` on port 8080 should return 200. `http://127.0.0.1:8080/v1/pushcert` should return 404. Inside the container, `http://127.0.0.1:9000/v1/pushcert` should return 401.
+`/version` on port 8080 should return 200. `http://127.0.0.1:8080/v1/pushcert` should return 404. Inside the container, `http://127.0.0.1:9000/v1/pushcert` should return 401. The image must start without `PUSH_TOPIC`. Before a push certificate is uploaded, `POST http://127.0.0.1:8080/mdm/enroll` returns 503. After the certificate is uploaded, that same POST returns `200 application/x-apple-aspen-config`. Authenticated GET to `/v1/pushcert` still does not return the stored topic.

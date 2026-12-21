@@ -9,6 +9,11 @@
 		respond "Not found" 404
 	}
 
+	@enroll path /mdm/enroll /mdm/enroll/
+	handle @enroll {
+		reverse_proxy 127.0.0.1:8082
+	}
+
 	@mdm path /mdm /mdm/
 	handle @mdm {
 		reverse_proxy {$NANOMDM_UPSTREAM}
