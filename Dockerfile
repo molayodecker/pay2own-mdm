@@ -24,6 +24,16 @@ RUN set -eu \
   && test -s /out/scepserver \
   && test -s /out/caddy
 
+FROM golang:1.25-bookworm AS enroll
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY internal ./internal
+COPY cmd/enrollserver ./cmd/enrollserver
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o /out/enrollserver ./cmd/enrollserver \
+  && test -s /out/enrollserver
+
 FROM debian:bookworm-slim
 
 RUN apt-get update \
@@ -34,10 +44,11 @@ RUN apt-get update \
 COPY --from=fetch /out/nanomdm /usr/local/bin/nanomdm
 COPY --from=fetch /out/scepserver /usr/local/bin/scepserver
 COPY --from=fetch /out/caddy /usr/local/bin/caddy
+COPY --from=enroll /out/enrollserver /usr/local/bin/enrollserver
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY start-mdm.sh /start-mdm.sh
 
-RUN chmod 755 /start-mdm.sh /usr/local/bin/nanomdm /usr/local/bin/scepserver /usr/local/bin/caddy
+RUN chmod 755 /start-mdm.sh /usr/local/bin/nanomdm /usr/local/bin/scepserver /usr/local/bin/caddy /usr/local/bin/enrollserver
 
 EXPOSE 8080
 ENTRYPOINT ["/start-mdm.sh"]

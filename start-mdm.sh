@@ -1,9 +1,11 @@
 #!/bin/sh
-# Public HTTP is Caddy on :8080. SCEP stays on localhost. NanoMDM's API
-# listens on the Fly private address when that address exists.
+# Public HTTP is Caddy on :8080. SCEP and the enrollment profile stay on
+# localhost. NanoMDM's API listens on the Fly private address when that
+# address exists.
 set -eu
 
 : "${SCEP_CHALLENGE:?SCEP_CHALLENGE is required}"
+: "${PUSH_TOPIC:?PUSH_TOPIC is required}"
 : "${NANOMDM_API:?NANOMDM_API is required}"
 : "${NANOMDM_STORAGE_DSN:?NANOMDM_STORAGE_DSN is required}"
 
@@ -34,10 +36,12 @@ echo "nanomdm listen ${nanomdm_listen}"
 
 scep_pid=""
 nanomdm_pid=""
+enroll_pid=""
 caddy_pid=""
 
 shutdown() {
   [ -n "$caddy_pid" ] && kill "$caddy_pid" 2>/dev/null || true
+  [ -n "$enroll_pid" ] && kill "$enroll_pid" 2>/dev/null || true
   [ -n "$nanomdm_pid" ] && kill "$nanomdm_pid" 2>/dev/null || true
   [ -n "$scep_pid" ] && kill "$scep_pid" 2>/dev/null || true
   wait || true
@@ -66,11 +70,15 @@ unset NANOMDM_API NANOMDM_STORAGE NANOMDM_STORAGE_DSN NANOMDM_CA NANOMDM_LISTEN
 nanomdm_pid=$!
 unset api storage_dsn
 
+/usr/local/bin/enrollserver &
+enroll_pid=$!
+
 /usr/local/bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
 caddy_pid=$!
 
 while kill -0 "$scep_pid" 2>/dev/null \
   && kill -0 "$nanomdm_pid" 2>/dev/null \
+  && kill -0 "$enroll_pid" 2>/dev/null \
   && kill -0 "$caddy_pid" 2>/dev/null; do
   sleep 2
 done
