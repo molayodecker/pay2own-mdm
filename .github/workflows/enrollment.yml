@@ -36,3 +36,15 @@ jobs:
           command -v nanomdm
           go test -v -count=1 ./...
           go vet ./...
+      - name: Verify startup without PUSH_TOPIC
+        env:
+          NANOMDM_STORAGE_DSN: postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable
+        run: |
+          psql "$NANOMDM_STORAGE_DSN" -v ON_ERROR_STOP=1 -f schema/nanomdm.sql
+          docker run -d --name enrollment --network host -e NANOMDM_STORAGE_DSN \
+            -e SCEP_CHALLENGE=test -e NANOMDM_API=test mdm-test
+          trap 'docker rm -f enrollment' EXIT
+          base=http://127.0.0.1:8080
+          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused "$base/version"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/v1/pushcert")" = 404
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base/mdm/enroll")" = 503
