@@ -1,12 +1,12 @@
 // Command enrollserver serves the Pay2Own enrollment profile at /mdm/enroll.
 // SCEP_CHALLENGE is read from the environment and is not printed.
-// PUSH_TOPIC is optional: when it is unset, the topic is read from NanoMDM
-// after the push certificate has been uploaded.
+// PUSH_TOPIC is optional: when it is unset, the topic is read from NanoMDM's
+// stored push certificate after that certificate has been uploaded.
 package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"howett.net/plist"
 	"pay2own.com/mdm/internal/enrollprofile"
 )
@@ -23,6 +24,7 @@ const (
 	defaultListen = "127.0.0.1:8082"
 	contentType   = "application/x-apple-aspen-config"
 	maxBody       = 1 << 20
+	lookupTimeout = 5 * time.Second
 )
 
 func main() {
@@ -33,11 +35,9 @@ func main() {
 	}
 
 	src := &profileSource{
-		challenge:  challenge,
-		topic:      os.Getenv("PUSH_TOPIC"),
-		nanomdmURL: os.Getenv("NANOMDM_URL"),
-		apiKey:     os.Getenv("NANOMDM_API"),
-		client:     &http.Client{Timeout: 5 * time.Second},
+		challenge: challenge,
+		topic:     os.Getenv("PUSH_TOPIC"),
+		dsn:       os.Getenv("NANOMDM_STORAGE_DSN"),
 	}
 	if src.topic != "" {
 		if _, err := src.profile(); err != nil {
@@ -63,13 +63,11 @@ func main() {
 }
 
 type profileSource struct {
-	challenge  string
-	topic      string
-	body       []byte
-	nanomdmURL string
-	apiKey     string
-	client     *http.Client
-	mu         sync.Mutex
+	challenge string
+	topic     string
+	body      []byte
+	dsn       string
+	mu        sync.Mutex
 }
 
 func (s *profileSource) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +106,7 @@ func (s *profileSource) profile() ([]byte, error) {
 
 	topic := s.topic
 	if topic == "" {
-		fetched, err := fetchTopic(s.client, s.nanomdmURL, s.apiKey)
+		fetched, err := fetchTopic(s.dsn)
 		if err != nil {
 			return nil, err
 		}
@@ -132,31 +130,29 @@ func encodeProfile(challenge, topic string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func fetchTopic(client *http.Client, nanomdmURL, apiKey string) (string, error) {
-	if nanomdmURL == "" || apiKey == "" {
+// fetchTopic reads the topic NanoMDM stored after PUT /v1/pushcert.
+// NanoMDM v0.9.0 has no GET for that certificate, so the topic comes from
+// the push_certs table. The private key is never selected.
+func fetchTopic(dsn string) (string, error) {
+	if dsn == "" {
 		return "", fmt.Errorf("push topic is not available")
 	}
-	req, err := http.NewRequest(http.MethodGet, nanomdmURL+"/v1/pushcert", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+	defer cancel()
+
+	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("push topic lookup failed")
 	}
-	req.SetBasicAuth("nanomdm", apiKey)
-	res, err := client.Do(req)
+	defer conn.Close(ctx)
+
+	var topic string
+	err = conn.QueryRow(ctx, `SELECT topic FROM push_certs ORDER BY updated_at DESC LIMIT 1`).Scan(&topic)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("push topic is not available")
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("pushcert status %d", res.StatusCode)
-	}
-	var body struct {
-		Topic string `json:"topic"`
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(&body); err != nil {
-		return "", err
-	}
-	if body.Topic == "" {
+	if topic == "" {
 		return "", fmt.Errorf("push topic is empty")
 	}
-	return body.Topic, nil
+	return topic, nil
 }

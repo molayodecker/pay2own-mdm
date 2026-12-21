@@ -232,7 +232,7 @@ com.apple.mgmt.External.0590c93e-4d6c-4c74-8349-e3243d0bde53
 
 That topic is the public UID on the certificate. The key never goes in the response. Delete `/tmp/pushcert-result.json` after you have copied the topic down if you do not want it sitting in `/tmp`.
 
-The enroll server reads that topic from NanoMDM. `PUSH_TOPIC` is optional. An existing deploy does not need a new secret for this upgrade. After the certificate is uploaded:
+The enroll server reads that topic from the `push_certs` row NanoMDM stored. NanoMDM v0.9.0 has no GET for `/v1/pushcert`. `PUSH_TOPIC` is optional. An existing deploy does not need a new secret for this upgrade. After the certificate is uploaded:
 
 ```sh
 curl -s -o /dev/null -w "%{http_code} %{content_type}\n" -X POST https://mdm.pay2own.app/mdm/enroll
@@ -340,4 +340,4 @@ docker build --platform linux/amd64 -t pay2own-mdm:test .
 docker build --platform linux/amd64 -f Dockerfile.dep -t pay2own-dep:test .
 ```
 
-`/version` on port 8080 should return 200. `http://127.0.0.1:8080/v1/pushcert` should return 404. Inside the container, `http://127.0.0.1:9000/v1/pushcert` should return 401. The image must start without `PUSH_TOPIC`. Before a push certificate is uploaded, `POST http://127.0.0.1:8080/mdm/enroll` returns 503.
+`/version` on port 8080 should return 200. `http://127.0.0.1:8080/v1/pushcert` should return 404. Inside the container, `http://127.0.0.1:9000/v1/pushcert` should return 401. The image must start without `PUSH_TOPIC`. Before a push certificate is uploaded, `POST http://127.0.0.1:8080/mdm/enroll` returns 503. After the certificate is uploaded, that same POST returns `200 application/x-apple-aspen-config`. Authenticated GET to `/v1/pushcert` still does not return the stored topic.

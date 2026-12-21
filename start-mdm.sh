@@ -67,13 +67,13 @@ unset NANOMDM_API NANOMDM_STORAGE NANOMDM_STORAGE_DSN NANOMDM_CA NANOMDM_LISTEN
   -storage-dsn "$storage_dsn" \
   -listen "$nanomdm_listen" &
 nanomdm_pid=$!
-unset storage_dsn
 
 # The enroll server can start before the push certificate is uploaded.
-# It reads PUSH_TOPIC when that secret exists, otherwise it asks NanoMDM.
-NANOMDM_API="$api" NANOMDM_URL="http://${nanomdm_listen}" /usr/local/bin/enrollserver &
+# It reads PUSH_TOPIC when that secret exists, otherwise it reads the
+# topic NanoMDM stored in push_certs. NanoMDM v0.9.0 has no GET for that cert.
+NANOMDM_STORAGE_DSN="$storage_dsn" /usr/local/bin/enrollserver &
 enroll_pid=$!
-unset api
+unset api storage_dsn
 
 /usr/local/bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
 caddy_pid=$!
