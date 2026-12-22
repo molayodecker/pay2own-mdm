@@ -1,0 +1,66 @@
+{{define "device"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .Device.SerialNumber}}{{.Device.SerialNumber}}{{else}}Device{{end}} · Pay2Own MDM</title>
+  {{template "style" .}}
+</head>
+<body>
+  <div class="app">
+    {{template "bar" .}}
+    <div class="canvas">
+      <h1>{{if .Device.SerialNumber}}{{.Device.SerialNumber}}{{else}}Device{{end}}</h1>
+      <p class="lede">{{.Device.ID}}</p>
+      {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+      {{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+      <div class="stack">
+        <section class="panel">
+          <dl class="facts">
+            <dt>Serial</dt><dd>{{if .Device.SerialNumber}}{{.Device.SerialNumber}}{{else}}Unknown{{end}}</dd>
+            <dt>Type</dt><dd>{{.Device.Type}}</dd>
+            <dt>Status</dt><dd>{{if .Device.Enabled}}Enrolled{{else}}Checked out{{end}}</dd>
+            <dt>Last seen</dt><dd>{{when .Device.LastSeenAt}}</dd>
+            <dt>Enrolled</dt><dd>{{when .Device.EnrolledAt}}</dd>
+          </dl>
+          <div class="actions">
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="DeviceInformation">
+              <button type="submit">Ask for device information</button>
+            </form>
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="ProfileList">
+              <button type="submit">List profiles</button>
+            </form>
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="SecurityInfo">
+              <button type="submit">Ask for security information</button>
+            </form>
+          </div>
+        </section>
+        <section class="panel">
+          <h2 class="muted">Recent commands</h2>
+          {{if .Commands}}
+            {{range .Commands}}
+            <dl class="facts">
+              <dt>Command</dt><dd>{{.RequestType}}</dd>
+              {{range .Summary}}
+              <dt>{{.Label}}</dt><dd>{{.Value}}</dd>
+              {{end}}
+              <dt>Queued</dt><dd>{{when .QueuedAt}}</dd>
+            </dl>
+            {{end}}
+          {{else}}
+          <p class="muted">No commands have been sent to this device yet.</p>
+          {{end}}
+        </section>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+{{end}}

@@ -36,10 +36,12 @@ echo "nanomdm listen ${nanomdm_listen}"
 scep_pid=""
 nanomdm_pid=""
 enroll_pid=""
+admin_pid=""
 caddy_pid=""
 
 shutdown() {
   [ -n "$caddy_pid" ] && kill "$caddy_pid" 2>/dev/null || true
+  [ -n "$admin_pid" ] && kill "$admin_pid" 2>/dev/null || true
   [ -n "$enroll_pid" ] && kill "$enroll_pid" 2>/dev/null || true
   [ -n "$nanomdm_pid" ] && kill "$nanomdm_pid" 2>/dev/null || true
   [ -n "$scep_pid" ] && kill "$scep_pid" 2>/dev/null || true
@@ -73,6 +75,11 @@ nanomdm_pid=$!
 # topic NanoMDM stored in push_certs. NanoMDM v0.9.0 has no GET for that cert.
 NANOMDM_STORAGE_DSN="$storage_dsn" /usr/local/bin/enrollserver &
 enroll_pid=$!
+
+# The admin UI can start before MDM_ADMIN_PASSWORD is set. Until that
+# secret exists, /admin returns 503 and the rest of the stack stays up.
+NANOMDM_API="$api" NANOMDM_URL="http://${nanomdm_listen}" NANOMDM_STORAGE_DSN="$storage_dsn" /usr/local/bin/mdmadmin &
+admin_pid=$!
 unset api storage_dsn
 
 /usr/local/bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
@@ -81,6 +88,7 @@ caddy_pid=$!
 while kill -0 "$scep_pid" 2>/dev/null \
   && kill -0 "$nanomdm_pid" 2>/dev/null \
   && kill -0 "$enroll_pid" 2>/dev/null \
+  && kill -0 "$admin_pid" 2>/dev/null \
   && kill -0 "$caddy_pid" 2>/dev/null; do
   sleep 2
 done

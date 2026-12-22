@@ -31,8 +31,11 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY internal ./internal
 COPY cmd/enrollserver ./cmd/enrollserver
+COPY cmd/mdmadmin ./cmd/mdmadmin
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o /out/enrollserver ./cmd/enrollserver \
-  && test -s /out/enrollserver
+  && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o /out/mdmadmin ./cmd/mdmadmin \
+  && test -s /out/enrollserver \
+  && test -s /out/mdmadmin
 
 FROM debian:bookworm-slim
 
@@ -45,10 +48,11 @@ COPY --from=fetch /out/nanomdm /usr/local/bin/nanomdm
 COPY --from=fetch /out/scepserver /usr/local/bin/scepserver
 COPY --from=fetch /out/caddy /usr/local/bin/caddy
 COPY --from=enroll /out/enrollserver /usr/local/bin/enrollserver
+COPY --from=enroll /out/mdmadmin /usr/local/bin/mdmadmin
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY start-mdm.sh /start-mdm.sh
 
-RUN chmod 755 /start-mdm.sh /usr/local/bin/nanomdm /usr/local/bin/scepserver /usr/local/bin/caddy /usr/local/bin/enrollserver
+RUN chmod 755 /start-mdm.sh /usr/local/bin/nanomdm /usr/local/bin/scepserver /usr/local/bin/caddy /usr/local/bin/enrollserver /usr/local/bin/mdmadmin
 
 EXPOSE 8080
 ENTRYPOINT ["/start-mdm.sh"]
