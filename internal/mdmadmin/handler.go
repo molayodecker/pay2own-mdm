@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -112,6 +113,15 @@ func (h *Handler) loginKey(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
+	}
+	// Fly Proxy supplies Fly-Client-IP. Only accept it via local Caddy
+	// on Fly, never from direct connections or arbitrary forwarded chains.
+	if net.ParseIP(host).IsLoopback() && os.Getenv("FLY_APP_NAME") != "" {
+		if values := r.Header.Values("Fly-Client-IP"); len(values) == 1 {
+			if ip := net.ParseIP(values[0]); ip != nil {
+				return ip.String()
+			}
+		}
 	}
 	return host
 }
