@@ -32,13 +32,6 @@ func (h *Handler) configured() bool {
 	return h.password != ""
 }
 
-func cookieSecure(r *http.Request) bool {
-	if r.TLS != nil {
-		return true
-	}
-	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-}
-
 func (h *Handler) startSession(w http.ResponseWriter, r *http.Request) (string, error) {
 	buf := make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
@@ -57,7 +50,7 @@ func (h *Handler) startSession(w http.ResponseWriter, r *http.Request) (string, 
 		Expires:  time.Unix(exp, 0),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   cookieSecure(r),
+		Secure:   true,
 	})
 	return csrf, nil
 }
@@ -70,7 +63,7 @@ func (h *Handler) clearSession(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   cookieSecure(r),
+		Secure:   true,
 	})
 }
 
