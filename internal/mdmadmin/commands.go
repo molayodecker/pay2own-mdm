@@ -75,7 +75,8 @@ func (h *Handler) enqueue(ctx context.Context, enrollmentID, requestType string)
 	req.Header.Set("Content-Type", "application/xml")
 	res, err := h.client.Do(req)
 	if err != nil {
-		return "", err
+		// NanoMDM may have committed the command before the response was lost.
+		return uuid, err
 	}
 	defer res.Body.Close()
 	resBody, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
