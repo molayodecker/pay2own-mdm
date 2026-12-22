@@ -312,3 +312,64 @@ func insertDevice(t *testing.T, dsn, id, serial string) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoginKeyTrustsFlyOnlyViaLocalProxy(t *testing.T) {
+	t.Setenv("FLY_APP_NAME", "mdm-test")
+	h := &Handler{}
+	r := httptest.NewRequest(http.MethodPost, "/admin/login", nil)
+	r.RemoteAddr = "127.0.0.1:8083"
+	r.Header.Set("X-Forwarded-For", "203.0.113.55")
+	for _, ip := range []string{"192.0.2.1", "2001:db8::1"} {
+		r.Header.Set("Fly-Client-IP", ip)
+		if got := h.loginKey(r); got != ip {
+			t.Fatalf("login key %q, want %q", got, ip)
+		}
+	}
+	r.RemoteAddr = "198.51.100.2:1234"
+	if got := h.loginKey(r); got != "198.51.100.2" {
+		t.Fatalf("trusted direct request header: %q", got)
+	}
+	t.Setenv("FLY_APP_NAME", "")
+	r.RemoteAddr = "127.0.0.1:8083"
+	if got := h.loginKey(r); got != "127.0.0.1" {
+		t.Fatalf("trusted Fly header outside Fly: %q", got)
+	}
+}
+
+func TestSessionSecureBehindHTTPProxy(t *testing.T) {
+	h := &Handler{secret: sessionSecret("test")}
+	r := httptest.NewRequest(http.MethodPost, "/admin/login", nil)
+	r.Header.Set("X-Forwarded-Proto", "http")
+	w := httptest.NewRecorder()
+	if _, err := h.startSession(w, r); err != nil {
+		t.Fatal(err)
+	}
+	h.clearSession(w, r)
+	cookies := w.Result().Cookies()
+	if len(cookies) != 2 || !cookies[0].Secure || !cookies[1].Secure {
+		t.Fatal("session and expiry cookies must both be Secure")
+	}
+}
+
+func TestEnqueuePreservesUUIDOnLostResponse(t *testing.T) {
+	sent := make(chan string, 1)
+	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent <- commandUUIDFromPlist(string(body))
+		panic(http.ErrAbortHandler)
+	}))
+	defer nano.Close()
+	h := &Handler{client: nano.Client(), nanomdmURL: nano.URL, apiKey: "test"}
+	id, err := h.enqueue(context.Background(), "device", "DeviceInformation")
+	if err == nil || id == "" {
+		t.Fatalf("expected transport error and UUID, got %q, %v", id, err)
+	}
+	select {
+	case want := <-sent:
+		if id != want {
+			t.Fatalf("UUID %q, sent %q", id, want)
+		}
+	default:
+		t.Fatal("request never reached NanoMDM")
+	}
+}
