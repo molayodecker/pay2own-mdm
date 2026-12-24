@@ -1,0 +1,44 @@
+{{define "devices"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Devices · Pay2Own MDM</title>
+  {{template "style" .}}
+</head>
+<body>
+  <div class="app">
+    {{template "bar" .}}
+    <div class="canvas">
+      <h1>Devices</h1>
+      <p class="lede">Apple devices that have checked in to this MDM server.</p>
+      {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+      <section class="panel">
+        {{if .Devices}}
+        <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Serial</th><th>Enrollment</th><th>Last seen</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {{range .Devices}}
+            <tr>
+              <td data-label="Serial"><a href="/admin/devices/{{.ID}}">{{if .SerialNumber}}{{.SerialNumber}}{{else}}Unknown serial{{end}}</a></td>
+              <td data-label="Enrollment">{{.ID}}</td>
+              <td data-label="Last seen">{{when .LastSeenAt}}</td>
+              <td data-label="Status">{{if .Enabled}}<span class="pill on">Enrolled</span>{{else}}<span class="pill">Checked out</span>{{end}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+        </div>
+        {{else}}
+        <p class="muted">No devices have enrolled yet.</p>
+        {{end}}
+      </section>
+    </div>
+  </div>
+</body>
+</html>
+{{end}}
