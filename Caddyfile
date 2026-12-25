@@ -14,6 +14,11 @@
 		reverse_proxy 127.0.0.1:8083
 	}
 
+	@icons path /favicon.ico /apple-touch-icon.png
+	handle @icons {
+		reverse_proxy 127.0.0.1:8083
+	}
+
 	@root expression `{http.request.uri.path} == '/'`
 	handle @root {
 		redir * /admin 302

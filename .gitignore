@@ -1,5 +1,6 @@
 # Secrets, keys, and enrollment profiles. Never commit these.
 mdm.env
+.env
 depot/
 push/
 *.pem
