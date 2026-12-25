@@ -6,6 +6,7 @@ import (
 	"embed"
 	"html/template"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -17,6 +18,9 @@ import (
 
 //go:embed templates/*.html
 var templateFiles embed.FS
+
+//go:embed static/*
+var staticFiles embed.FS
 
 type Handler struct {
 	store      *Store
@@ -63,6 +67,14 @@ func New(store *Store, password, nanomdmURL, apiKey string, log *slog.Logger) ht
 		}).ParseFS(templateFiles, "templates/*.html")),
 	}
 	mux := http.NewServeMux()
+	brand, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		panic(err)
+	}
+	static := http.StripPrefix("/admin/static/", http.FileServer(http.FS(brand)))
+	mux.Handle("GET /admin/static/", static)
+	mux.HandleFunc("GET /favicon.ico", h.favicon)
+	mux.HandleFunc("GET /apple-touch-icon.png", h.appleTouchIcon)
 	mux.HandleFunc("GET /admin/login", h.loginForm)
 	mux.HandleFunc("POST /admin/login", h.login)
 	mux.HandleFunc("POST /admin/logout", h.logout)
@@ -72,6 +84,14 @@ func New(store *Store, password, nanomdmURL, apiKey string, log *slog.Logger) ht
 	mux.HandleFunc("POST /admin/devices/{id}/commands", h.command)
 	h.mux = mux
 	return h.logged(mux)
+}
+
+func (h *Handler) favicon(w http.ResponseWriter, r *http.Request) {
+	http.ServeFileFS(w, r, staticFiles, "static/favicon.png")
+}
+
+func (h *Handler) appleTouchIcon(w http.ResponseWriter, r *http.Request) {
+	http.ServeFileFS(w, r, staticFiles, "static/apple-touch-icon.png")
 }
 
 func (h *Handler) logged(next http.Handler) http.Handler {

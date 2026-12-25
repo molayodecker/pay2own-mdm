@@ -26,6 +26,27 @@ func TestAdminRequiresPassword(t *testing.T) {
 	}
 }
 
+func TestAdminServesBrandAssetsWithoutLogin(t *testing.T) {
+	h := New(NewStore(""), "shop-secret", "", "", nil)
+	login := get(t, h, "/admin/login", "")
+	if login.Code != http.StatusOK {
+		t.Fatalf("login status %d", login.Code)
+	}
+	body := login.Body.String()
+	if !strings.Contains(body, "/admin/static/logo-light.png") || !strings.Contains(body, "/admin/static/favicon.png") {
+		t.Fatalf("login page missing brand assets: %s", body)
+	}
+	for _, path := range []string{"/admin/static/logo-light.png", "/admin/static/logo-dark.png", "/admin/static/favicon.png", "/admin/static/favicon-32.png", "/admin/static/apple-touch-icon.png", "/favicon.ico"} {
+		res := get(t, h, path, "")
+		if res.Code != http.StatusOK {
+			t.Fatalf("%s status %d", path, res.Code)
+		}
+		if ctype := res.Header().Get("Content-Type"); !strings.HasPrefix(ctype, "image/png") {
+			t.Fatalf("%s content type %q", path, ctype)
+		}
+	}
+}
+
 func TestAdminLoginAndListsEnrolledDevice(t *testing.T) {
 	dsn := throwawayNanoMDMDB(t)
 	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
@@ -47,6 +68,9 @@ func TestAdminLoginAndListsEnrolledDevice(t *testing.T) {
 	body := home.Body.String()
 	if !strings.Contains(body, "FVFZ3061M6X7") {
 		t.Fatalf("device list missing serial: %s", body)
+	}
+	if !strings.Contains(body, "/admin/static/logo-dark.png") {
+		t.Fatal("device list missing logo")
 	}
 
 	page := get(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", cookie[0].String())
