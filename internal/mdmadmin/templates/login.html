@@ -11,7 +11,7 @@
   <main class="panel">
     <a class="brand" href="/admin/login"><img src="/admin/static/logo-light.png" alt="Pay2Own"></a>
     <h1>Sign in</h1>
-    <p class="lede">See enrolled devices and send read-only MDM commands.</p>
+    <p class="lede">See enrolled devices and send MDM commands.</p>
     {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
     <form method="post" action="/admin/login">
       <p><label>Password <input type="password" name="password" autocomplete="current-password" required></label></p>

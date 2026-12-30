@@ -4,6 +4,7 @@ package mdmadmin
 import (
 	"context"
 	"embed"
+	"fmt"
 	"html/template"
 	"io"
 	"io/fs"
@@ -270,22 +271,35 @@ func (h *Handler) command(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "That command is not available.", http.StatusBadRequest)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	opts, err := parseCommandOpts(r, requestType)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if _, err := h.store.Device(ctx, id); err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	uuid, err := h.enqueue(ctx, id, requestType)
-	if err != nil {
-		h.log.Info("enqueue", "err", err)
-		if uuid == "" {
-			http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
-			return
-		}
-		if _, lookupErr := h.store.Command(ctx, id, uuid); lookupErr != nil {
-			http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
-			return
+	types := []string{requestType}
+	if requestType == "CheckForUpdates" {
+		types = []string{"ScheduleOSUpdateScan", "AvailableOSUpdates"}
+	}
+	var uuid string
+	for _, commandType := range types {
+		var enqueueErr error
+		uuid, enqueueErr = h.enqueue(ctx, id, commandType, opts)
+		if enqueueErr != nil {
+			h.log.Info("enqueue", "err", enqueueErr)
+			if uuid == "" {
+				http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
+				return
+			}
+			if _, lookupErr := h.store.Command(ctx, id, uuid); lookupErr != nil {
+				http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
+				return
+			}
 		}
 	}
 	cmd := h.waitForResult(ctx, id, uuid)
@@ -294,6 +308,35 @@ func (h *Handler) command(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/devices/"+id, http.StatusSeeOther)
+}
+
+func parseCommandOpts(r *http.Request, requestType string) (commandOpts, error) {
+	opts := commandOpts{
+		PIN:            strings.TrimSpace(r.FormValue("pin")),
+		ProductKey:     strings.TrimSpace(r.FormValue("product_key")),
+		ProductVersion: strings.TrimSpace(r.FormValue("product_version")),
+		InstallAction:  strings.TrimSpace(r.FormValue("install_action")),
+	}
+	switch requestType {
+	case "DeviceLock":
+		if r.FormValue("confirm") != "yes" {
+			return commandOpts{}, fmt.Errorf("Confirm the lock before sending it.")
+		}
+		if !validLockPIN(opts.PIN) {
+			return commandOpts{}, fmt.Errorf("The lock PIN must be six letters or digits.")
+		}
+	case "ScheduleOSUpdate":
+		if opts.ProductKey == "" && opts.ProductVersion == "" {
+			return commandOpts{}, fmt.Errorf("Choose an update to request.")
+		}
+		if opts.InstallAction == "" {
+			opts.InstallAction = "Default"
+		}
+		if !allowedInstallActions[opts.InstallAction] {
+			return commandOpts{}, fmt.Errorf("That update action is not available.")
+		}
+	}
+	return opts, nil
 }
 
 func (h *Handler) render(w http.ResponseWriter, status int, name string, view pageView) {

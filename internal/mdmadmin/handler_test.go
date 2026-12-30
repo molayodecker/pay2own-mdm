@@ -77,12 +77,49 @@ func TestAdminLoginAndListsEnrolledDevice(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("device status %d", page.Code)
 	}
-	if !strings.Contains(page.Body.String(), "Ask for device information") {
-		t.Fatal("device page missing command button")
+	body = page.Body.String()
+	for _, want := range []string{"Ask for device information", "List installed apps", "Check for updates", "Lock Mac"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("device page missing %q", want)
+		}
 	}
 }
 
-func TestAdminRejectsLockCommand(t *testing.T) {
+func TestAdminRejectsEraseCommand(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+	h := New(NewStore(dsn), "shop-secret", "http://127.0.0.1:9", "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"EraseDevice"},
+	})
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status %d", res.Code)
+	}
+}
+
+func TestAdminRejectsForceRestartUpdate(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+	h := New(NewStore(dsn), "shop-secret", "http://127.0.0.1:9", "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":           {csrf},
+		"request_type":   {"ScheduleOSUpdate"},
+		"product_key":    {"MSU_UPDATE_TEST"},
+		"install_action": {"InstallForceRestart"},
+	})
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status %d", res.Code)
+	}
+}
+
+func TestAdminRejectsLockWithoutConfirm(t *testing.T) {
 	dsn := throwawayNanoMDMDB(t)
 	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
 	h := New(NewStore(dsn), "shop-secret", "http://127.0.0.1:9", "dummy-api", nil)
@@ -95,6 +132,69 @@ func TestAdminRejectsLockCommand(t *testing.T) {
 	})
 	if res.Code != http.StatusBadRequest {
 		t.Fatalf("status %d", res.Code)
+	}
+}
+
+func TestAdminEnqueuesDeviceLock(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+
+	var gotBody string
+	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"command_uuid":"ignored","request_type":"DeviceLock"}`))
+	}))
+	defer nano.Close()
+
+	h := New(NewStore(dsn), "shop-secret", nano.URL, "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"DeviceLock"},
+		"confirm":      {"yes"},
+		"pin":          {"A1B2C3"},
+	})
+	if res.Code != http.StatusSeeOther {
+		t.Fatalf("status %d body %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(gotBody, "DeviceLock") || !strings.Contains(gotBody, "A1B2C3") {
+		t.Fatalf("body %s", gotBody)
+	}
+}
+
+func TestAdminCheckForUpdatesEnqueuesScanThenAvailable(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+
+	var got []string
+	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, string(body))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"command_uuid":"ignored"}`))
+	}))
+	defer nano.Close()
+
+	h := New(NewStore(dsn), "shop-secret", nano.URL, "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"CheckForUpdates"},
+	})
+	if res.Code != http.StatusSeeOther {
+		t.Fatalf("status %d body %s", res.Code, res.Body.String())
+	}
+	if len(got) != 2 {
+		t.Fatalf("enqueued %d commands", len(got))
+	}
+	if !strings.Contains(got[0], "ScheduleOSUpdateScan") || !strings.Contains(got[1], "AvailableOSUpdates") {
+		t.Fatalf("bodies %#v", got)
 	}
 }
 
@@ -384,7 +484,7 @@ func TestEnqueuePreservesUUIDOnLostResponse(t *testing.T) {
 	}))
 	defer nano.Close()
 	h := &Handler{client: nano.Client(), nanomdmURL: nano.URL, apiKey: "test"}
-	id, err := h.enqueue(context.Background(), "device", "DeviceInformation")
+	id, err := h.enqueue(context.Background(), "device", "DeviceInformation", commandOpts{})
 	if err == nil || id == "" {
 		t.Fatalf("expected transport error and UUID, got %q, %v", id, err)
 	}
