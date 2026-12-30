@@ -105,7 +105,7 @@ func (s *Store) RecentCommands(ctx context.Context, id string) ([]Command, error
 		FROM view_queue
 		WHERE id = $1
 		ORDER BY created_at DESC
-		LIMIT 12
+		LIMIT 20
 	`, id)
 	if err != nil {
 		return nil, err

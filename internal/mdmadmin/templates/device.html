@@ -40,7 +40,59 @@
               <input type="hidden" name="request_type" value="SecurityInfo">
               <button type="submit">Ask for security information</button>
             </form>
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="InstalledApplicationList">
+              <button type="submit">List installed apps</button>
+            </form>
           </div>
+          <p class="lede tight">Apple MDM can list installed apps. It cannot show live processes.</p>
+        </section>
+        <section class="panel">
+          <h2 class="muted">Updates</h2>
+          <p class="lede tight">Check for updates starts a background scan. Wait a few minutes, then select Refresh available updates. Repeat the refresh if results look stale. Use the latest product key from Recent commands.</p>
+          <div class="actions">
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="CheckForUpdates">
+              <button type="submit">Check for updates</button>
+            </form>
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="AvailableOSUpdates">
+              <button type="submit">Refresh available updates</button>
+            </form>
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="OSUpdateStatus">
+              <button type="submit">Check update status</button>
+            </form>
+          </div>
+          <form class="stack-form" method="post" action="/admin/devices/{{.Device.ID}}/commands">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="request_type" value="ScheduleOSUpdate">
+            <p><label>Product key <input type="text" name="product_key" autocomplete="off" required></label></p>
+            <p><label>Install action
+              <select name="install_action">
+                <option value="Default">Download or install</option>
+                <option value="NotifyOnly">Notify the user</option>
+                <option value="DownloadOnly">Download only</option>
+                <option value="InstallLater">Install later</option>
+              </select>
+            </label></p>
+            <button type="submit">Request update</button>
+          </form>
+        </section>
+        <section class="panel">
+          <h2 class="muted">Lock</h2>
+          <p class="lede tight">Lock this Mac remotely. A six-character PIN is optional unless the Mac requires one.</p>
+          <form class="stack-form" method="post" action="/admin/devices/{{.Device.ID}}/commands">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="request_type" value="DeviceLock">
+            <p><label>PIN <input type="text" name="pin" maxlength="6" autocomplete="off"></label></p>
+            <p class="confirm"><label><input type="checkbox" name="confirm" value="yes" required> Lock this Mac now</label></p>
+            <button class="danger" type="submit">Lock Mac</button>
+          </form>
         </section>
         <section class="panel">
           <h2 class="muted">Recent commands</h2>
