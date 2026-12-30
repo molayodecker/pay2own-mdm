@@ -78,7 +78,7 @@ func TestAdminLoginAndListsEnrolledDevice(t *testing.T) {
 		t.Fatalf("device status %d", page.Code)
 	}
 	body = page.Body.String()
-	for _, want := range []string{"Ask for device information", "List installed apps", "Check for updates", "Lock Mac"} {
+	for _, want := range []string{"Ask for device information", "List installed apps", "Check for updates", "Refresh available updates", "Lock Mac"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("device page missing %q", want)
 		}
@@ -166,7 +166,7 @@ func TestAdminEnqueuesDeviceLock(t *testing.T) {
 	}
 }
 
-func TestAdminCheckForUpdatesEnqueuesScanThenAvailable(t *testing.T) {
+func TestAdminScanAndRefreshAreSeparateCommands(t *testing.T) {
 	dsn := throwawayNanoMDMDB(t)
 	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
 
@@ -189,6 +189,16 @@ func TestAdminCheckForUpdatesEnqueuesScanThenAvailable(t *testing.T) {
 	})
 	if res.Code != http.StatusSeeOther {
 		t.Fatalf("status %d body %s", res.Code, res.Body.String())
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "ScheduleOSUpdateScan") {
+		t.Fatalf("expected only a background scan, got %#v", got)
+	}
+	res = postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"AvailableOSUpdates"},
+	})
+	if res.Code != http.StatusSeeOther {
+		t.Fatalf("refresh status %d body %s", res.Code, res.Body.String())
 	}
 	if len(got) != 2 {
 		t.Fatalf("enqueued %d commands", len(got))

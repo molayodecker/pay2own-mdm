@@ -50,12 +50,17 @@
         </section>
         <section class="panel">
           <h2 class="muted">Updates</h2>
-          <p class="lede tight">Ask the Mac to scan for updates, then request one by product key from the scan result.</p>
+          <p class="lede tight">Check for updates starts a background scan. Wait a few minutes, then select Refresh available updates. Repeat the refresh if results look stale. Use the latest product key from Recent commands.</p>
           <div class="actions">
             <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
               <input type="hidden" name="csrf" value="{{.CSRF}}">
               <input type="hidden" name="request_type" value="CheckForUpdates">
               <button type="submit">Check for updates</button>
+            </form>
+            <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="request_type" value="AvailableOSUpdates">
+              <button type="submit">Refresh available updates</button>
             </form>
             <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
               <input type="hidden" name="csrf" value="{{.CSRF}}">

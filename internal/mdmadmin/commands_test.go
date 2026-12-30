@@ -131,3 +131,10 @@ func TestAvailableOSUpdatesSummary(t *testing.T) {
 		t.Fatalf("missing update fact: %#v", facts)
 	}
 }
+
+func TestEmptyUpdateSnapshotSuggestsRefresh(t *testing.T) {
+	facts := updateFacts(map[string]any{"AvailableOSUpdates": []any{}})
+	if len(facts) != 1 || !strings.Contains(facts[0].Value, "Refresh available updates") {
+		t.Fatalf("unexpected empty update summary: %#v", facts)
+	}
+}

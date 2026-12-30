@@ -315,7 +315,7 @@ func applicationFacts(payload map[string]any) []Fact {
 func updateFacts(payload map[string]any) []Fact {
 	raw, _ := payload["AvailableOSUpdates"].([]any)
 	if len(raw) == 0 {
-		return []Fact{{Label: "Updates", Value: "None available"}}
+		return []Fact{{Label: "Updates", Value: "None reported yet. Refresh available updates after the scan finishes."}}
 	}
 	var facts []Fact
 	for _, item := range raw {
@@ -340,7 +340,7 @@ func updateFacts(payload map[string]any) []Fact {
 		facts = append(facts, Fact{Label: "Update", Value: value})
 	}
 	if len(facts) == 0 {
-		return []Fact{{Label: "Updates", Value: "None available"}}
+		return []Fact{{Label: "Updates", Value: "None reported yet. Refresh available updates after the scan finishes."}}
 	}
 	return facts
 }

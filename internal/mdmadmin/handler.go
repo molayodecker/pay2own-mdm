@@ -282,24 +282,21 @@ func (h *Handler) command(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	types := []string{requestType}
+	// Acknowledgement only means the background scan started. The separate
+	// AvailableOSUpdates action can be repeated without restarting the scan.
 	if requestType == "CheckForUpdates" {
-		types = []string{"ScheduleOSUpdateScan", "AvailableOSUpdates"}
+		requestType = "ScheduleOSUpdateScan"
 	}
-	var uuid string
-	for _, commandType := range types {
-		var enqueueErr error
-		uuid, enqueueErr = h.enqueue(ctx, id, commandType, opts)
-		if enqueueErr != nil {
-			h.log.Info("enqueue", "err", enqueueErr)
-			if uuid == "" {
-				http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
-				return
-			}
-			if _, lookupErr := h.store.Command(ctx, id, uuid); lookupErr != nil {
-				http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
-				return
-			}
+	uuid, err := h.enqueue(ctx, id, requestType, opts)
+	if err != nil {
+		h.log.Info("enqueue", "err", err)
+		if uuid == "" {
+			http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
+			return
+		}
+		if _, lookupErr := h.store.Command(ctx, id, uuid); lookupErr != nil {
+			http.Redirect(w, r, "/admin/devices/"+id+"?error=command", http.StatusSeeOther)
+			return
 		}
 	}
 	cmd := h.waitForResult(ctx, id, uuid)
