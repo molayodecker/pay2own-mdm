@@ -85,7 +85,7 @@
         </section>
         <section class="panel">
           <h2 class="muted">Login window</h2>
-          <p class="lede tight">Hide administrator accounts from the Mac login list. The accounts stay on the Mac. Use the short name, such as admin. Someone who knows that name can still sign in through Other.</p>
+          <p class="lede tight">Enter only the account short names to hide. Each submission replaces the previous Pay2Own list. Accounts remain on the Mac. Verify the result on the device before relying on it.</p>
           <form class="stack-form" method="post" action="/admin/devices/{{.Device.ID}}/commands">
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <input type="hidden" name="request_type" value="HideAdminUser">
@@ -96,7 +96,7 @@
           <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <input type="hidden" name="request_type" value="ShowAdminUser">
-            <button type="submit">Show admin users</button>
+            <button type="submit">Show admin users (remove this profile)</button>
           </form>
         </section>
         <section class="panel">

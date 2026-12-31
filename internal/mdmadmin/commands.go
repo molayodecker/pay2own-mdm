@@ -168,17 +168,20 @@ func hideAdminProfile(users []string) ([]byte, error) {
 	}
 	profile := map[string]any{
 		"PayloadContent": []map[string]any{{
-			"HideAdminUsers":         true,
-			"HiddenUsersList":        users,
-			"PayloadDisplayName":     "Pay2Own login window",
-			"PayloadIdentifier":      hideAdminProfileID + ".loginwindow",
-			"PayloadType":            "com.apple.loginwindow",
-			"PayloadUUID":            payloadUUID,
-			"PayloadVersion":         1,
-			"SHOWFULLNAME":           false,
-			"SHOWOTHERUSERS_MANAGED": true,
+			"PayloadDisplayName": "Pay2Own login window",
+			"PayloadIdentifier":  hideAdminProfileID + ".loginwindow",
+			"PayloadType":        "com.apple.ManagedClient.preferences",
+			"PayloadUUID":        payloadUUID,
+			"PayloadVersion":     1,
+			"PayloadContent": map[string]any{
+				"com.apple.loginwindow": map[string]any{
+					"Forced": []map[string]any{{
+						"mcx_preference_settings": map[string]any{"HiddenUsersList": users},
+					}},
+				},
+			},
 		}},
-		"PayloadDescription":       "Hide named administrator accounts from the Mac login window.",
+		"PayloadDescription":       "Request login list hiding only for the named accounts.",
 		"PayloadDisplayName":       "Pay2Own hide admin users",
 		"PayloadIdentifier":        hideAdminProfileID,
 		"PayloadOrganization":      "Pay2Own",

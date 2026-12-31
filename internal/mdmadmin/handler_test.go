@@ -199,7 +199,7 @@ func TestAdminEnqueuesHideAdminUser(t *testing.T) {
 		t.Fatalf("body %s", gotBody)
 	}
 	profile := installedProfileFromCommand(t, gotBody)
-	if !strings.Contains(profile, "HideAdminUsers") || !strings.Contains(profile, "admin") || !strings.Contains(profile, hideAdminProfileID) {
+	if strings.Contains(profile, "HideAdminUsers") || !strings.Contains(profile, "HiddenUsersList") || !strings.Contains(profile, "<string>admin</string>") || !strings.Contains(profile, hideAdminProfileID) {
 		t.Fatalf("profile %s", profile)
 	}
 }
