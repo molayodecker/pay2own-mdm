@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"howett.net/plist"
 )
 
 func TestAdminRequiresPassword(t *testing.T) {
@@ -78,7 +79,7 @@ func TestAdminLoginAndListsEnrolledDevice(t *testing.T) {
 		t.Fatalf("device status %d", page.Code)
 	}
 	body = page.Body.String()
-	for _, want := range []string{"Ask for device information", "List installed apps", "Check for updates", "Refresh available updates", "Lock Mac"} {
+	for _, want := range []string{"Ask for device information", "List installed apps", "Check for updates", "Refresh available updates", "Hide admin user", "Show admin users", "Lock Mac"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("device page missing %q", want)
 		}
@@ -119,6 +120,39 @@ func TestAdminRejectsForceRestartUpdate(t *testing.T) {
 	}
 }
 
+func TestAdminRejectsRawInstallProfile(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+	h := New(NewStore(dsn), "shop-secret", "http://127.0.0.1:9", "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"InstallProfile"},
+	})
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status %d", res.Code)
+	}
+}
+
+func TestAdminRejectsHideWithoutConfirm(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+	h := New(NewStore(dsn), "shop-secret", "http://127.0.0.1:9", "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"HideAdminUser"},
+		"hidden_users": {"admin"},
+	})
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status %d", res.Code)
+	}
+}
+
 func TestAdminRejectsLockWithoutConfirm(t *testing.T) {
 	dsn := throwawayNanoMDMDB(t)
 	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
@@ -133,6 +167,83 @@ func TestAdminRejectsLockWithoutConfirm(t *testing.T) {
 	if res.Code != http.StatusBadRequest {
 		t.Fatalf("status %d", res.Code)
 	}
+}
+
+func TestAdminEnqueuesHideAdminUser(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+
+	var gotBody string
+	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"command_uuid":"ignored","request_type":"InstallProfile"}`))
+	}))
+	defer nano.Close()
+
+	h := New(NewStore(dsn), "shop-secret", nano.URL, "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"HideAdminUser"},
+		"hidden_users": {"admin"},
+		"confirm":      {"yes"},
+	})
+	if res.Code != http.StatusSeeOther {
+		t.Fatalf("status %d body %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(gotBody, "InstallProfile") {
+		t.Fatalf("body %s", gotBody)
+	}
+	profile := installedProfileFromCommand(t, gotBody)
+	if !strings.Contains(profile, "HideAdminUsers") || !strings.Contains(profile, "admin") || !strings.Contains(profile, hideAdminProfileID) {
+		t.Fatalf("profile %s", profile)
+	}
+}
+
+func TestAdminEnqueuesShowAdminUser(t *testing.T) {
+	dsn := throwawayNanoMDMDB(t)
+	insertDevice(t, dsn, "BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D", "FVFZ3061M6X7")
+
+	var gotBody string
+	nano := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"command_uuid":"ignored","request_type":"RemoveProfile"}`))
+	}))
+	defer nano.Close()
+
+	h := New(NewStore(dsn), "shop-secret", nano.URL, "dummy-api", nil)
+	login := postForm(t, h, "/admin/login", "", url.Values{"password": {"shop-secret"}})
+	cookie := login.Result().Cookies()[0]
+	csrf := csrfFromHome(t, h, cookie.String())
+	res := postForm(t, h, "/admin/devices/BB7EC7C3-DE4E-54A0-A6A5-13107B3DB89D/commands", cookie.String(), url.Values{
+		"csrf":         {csrf},
+		"request_type": {"ShowAdminUser"},
+	})
+	if res.Code != http.StatusSeeOther {
+		t.Fatalf("status %d body %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(gotBody, "RemoveProfile") || !strings.Contains(gotBody, hideAdminProfileID) {
+		t.Fatalf("body %s", gotBody)
+	}
+}
+
+func installedProfileFromCommand(t *testing.T, body string) string {
+	t.Helper()
+	var command struct {
+		Command struct {
+			Payload []byte `plist:"Payload"`
+		} `plist:"Command"`
+	}
+	if _, err := plist.Unmarshal([]byte(body), &command); err != nil {
+		t.Fatal(err)
+	}
+	return string(command.Command.Payload)
 }
 
 func TestAdminEnqueuesDeviceLock(t *testing.T) {

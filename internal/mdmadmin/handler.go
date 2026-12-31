@@ -284,8 +284,13 @@ func (h *Handler) command(w http.ResponseWriter, r *http.Request) {
 	}
 	// Acknowledgement only means the background scan started. The separate
 	// AvailableOSUpdates action can be repeated without restarting the scan.
-	if requestType == "CheckForUpdates" {
+	switch requestType {
+	case "CheckForUpdates":
 		requestType = "ScheduleOSUpdateScan"
+	case "HideAdminUser":
+		requestType = "InstallProfile"
+	case "ShowAdminUser":
+		requestType = "RemoveProfile"
 	}
 	uuid, err := h.enqueue(ctx, id, requestType, opts)
 	if err != nil {
@@ -332,6 +337,15 @@ func parseCommandOpts(r *http.Request, requestType string) (commandOpts, error) 
 		if !allowedInstallActions[opts.InstallAction] {
 			return commandOpts{}, fmt.Errorf("That update action is not available.")
 		}
+	case "HideAdminUser":
+		if r.FormValue("confirm") != "yes" {
+			return commandOpts{}, fmt.Errorf("Confirm hiding the admin user before sending it.")
+		}
+		users, err := parseHiddenUsers(r.FormValue("hidden_users"))
+		if err != nil {
+			return commandOpts{}, err
+		}
+		opts.HiddenUsers = users
 	}
 	return opts, nil
 }

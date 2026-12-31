@@ -3,6 +3,8 @@ package mdmadmin
 import (
 	"strings"
 	"testing"
+
+	"howett.net/plist"
 )
 
 func TestBatteryLevelFormatsAsPercentage(t *testing.T) {
@@ -129,6 +131,43 @@ func TestAvailableOSUpdatesSummary(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing update fact: %#v", facts)
+	}
+}
+
+func TestHideAdminProfileListsNamedUser(t *testing.T) {
+	body, err := commandPlist("11111111-1111-4111-8111-111111111111", "InstallProfile", commandOpts{HiddenUsers: []string{"admin"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "InstallProfile") {
+		t.Fatalf("body %s", body)
+	}
+	var command struct {
+		Command struct {
+			Payload []byte `plist:"Payload"`
+		} `plist:"Command"`
+	}
+	if _, err := plist.Unmarshal(body, &command); err != nil {
+		t.Fatal(err)
+	}
+	profile := string(command.Command.Payload)
+	for _, want := range []string{"com.apple.loginwindow", "HideAdminUsers", "admin", hideAdminProfileID} {
+		if !strings.Contains(profile, want) {
+			t.Fatalf("profile missing %q: %s", want, profile)
+		}
+	}
+}
+
+func TestParseHiddenUsersRejectsUnsafeName(t *testing.T) {
+	if _, err := parseHiddenUsers("admin;rm"); err == nil {
+		t.Fatal("expected invalid short name")
+	}
+	users, err := parseHiddenUsers("admin, shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(users) != 2 || users[0] != "admin" || users[1] != "shop" {
+		t.Fatalf("users %#v", users)
 	}
 }
 

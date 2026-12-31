@@ -84,6 +84,22 @@
           </form>
         </section>
         <section class="panel">
+          <h2 class="muted">Login window</h2>
+          <p class="lede tight">Hide administrator accounts from the Mac login list. The accounts stay on the Mac. Use the short name, such as admin. Someone who knows that name can still sign in through Other.</p>
+          <form class="stack-form" method="post" action="/admin/devices/{{.Device.ID}}/commands">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="request_type" value="HideAdminUser">
+            <p><label>Short names <input type="text" name="hidden_users" autocomplete="off" required></label></p>
+            <p class="confirm"><label><input type="checkbox" name="confirm" value="yes" required> Hide these users on the login window</label></p>
+            <button type="submit">Hide admin user</button>
+          </form>
+          <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="request_type" value="ShowAdminUser">
+            <button type="submit">Show admin users</button>
+          </form>
+        </section>
+        <section class="panel">
           <h2 class="muted">Lock</h2>
           <p class="lede tight">Lock this Mac remotely. A six-character PIN is optional unless the Mac requires one.</p>
           <form class="stack-form" method="post" action="/admin/devices/{{.Device.ID}}/commands">
