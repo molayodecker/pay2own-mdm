@@ -28,7 +28,11 @@ var allowedCommands = map[string]bool{
 	"ScheduleOSUpdate":         true,
 	"OSUpdateStatus":           true,
 	"CheckForUpdates":          true,
+	"HideAdminUser":            true,
+	"ShowAdminUser":            true,
 }
+
+const hideAdminProfileID = "com.pay2own.mdm.hide-admin-users"
 
 var allowedInstallActions = map[string]bool{
 	"Default":      true,
@@ -42,6 +46,7 @@ type commandOpts struct {
 	ProductKey     string
 	ProductVersion string
 	InstallAction  string
+	HiddenUsers    []string
 }
 
 func newCommandUUID() (string, error) {
@@ -86,6 +91,14 @@ func commandPlist(uuid, requestType string, opts commandOpts) ([]byte, error) {
 			item["ProductVersion"] = opts.ProductVersion
 		}
 		command["Updates"] = []map[string]any{item}
+	case "InstallProfile":
+		profile, err := hideAdminProfile(opts.HiddenUsers)
+		if err != nil {
+			return nil, err
+		}
+		command["Payload"] = profile
+	case "RemoveProfile":
+		command["Identifier"] = hideAdminProfileID
 	}
 	var buf bytes.Buffer
 	if err := plist.NewEncoder(&buf).Encode(map[string]any{
@@ -95,6 +108,90 @@ func commandPlist(uuid, requestType string, opts commandOpts) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+func parseHiddenUsers(raw string) ([]string, error) {
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\n' || r == '\t'
+	})
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("Enter the short name of the admin user to hide.")
+	}
+	if len(fields) > 8 {
+		return nil, fmt.Errorf("Hide at most eight users at a time.")
+	}
+	seen := map[string]bool{}
+	var users []string
+	for _, name := range fields {
+		if !validHiddenUser(name) {
+			return nil, fmt.Errorf("Use the account short name, such as admin.")
+		}
+		key := strings.ToLower(name)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		users = append(users, name)
+	}
+	return users, nil
+}
+
+func validHiddenUser(name string) bool {
+	if len(name) < 1 || len(name) > 32 {
+		return false
+	}
+	for i, r := range name {
+		if i == 0 {
+			if !unicode.IsLetter(r) && r != '_' {
+				return false
+			}
+			continue
+		}
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '.' && r != '_' && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func hideAdminProfile(users []string) ([]byte, error) {
+	if len(users) == 0 {
+		return nil, fmt.Errorf("missing hidden users")
+	}
+	payloadUUID, err := newCommandUUID()
+	if err != nil {
+		return nil, err
+	}
+	profileUUID, err := newCommandUUID()
+	if err != nil {
+		return nil, err
+	}
+	profile := map[string]any{
+		"PayloadContent": []map[string]any{{
+			"PayloadDisplayName": "Pay2Own login window",
+			"PayloadIdentifier":  hideAdminProfileID + ".loginwindow",
+			"PayloadType":        "com.apple.ManagedClient.preferences",
+			"PayloadUUID":        payloadUUID,
+			"PayloadVersion":     1,
+			"PayloadContent": map[string]any{
+				"com.apple.loginwindow": map[string]any{
+					"Forced": []map[string]any{{
+						"mcx_preference_settings": map[string]any{"HiddenUsersList": users},
+					}},
+				},
+			},
+		}},
+		"PayloadDescription":       "Request login list hiding only for the named accounts.",
+		"PayloadDisplayName":       "Pay2Own hide admin users",
+		"PayloadIdentifier":        hideAdminProfileID,
+		"PayloadOrganization":      "Pay2Own",
+		"PayloadRemovalDisallowed": true,
+		"PayloadScope":             "System",
+		"PayloadType":              "Configuration",
+		"PayloadUUID":              profileUUID,
+		"PayloadVersion":           1,
+	}
+	return plist.MarshalIndent(profile, plist.XMLFormat, "\t")
 }
 
 func validLockPIN(pin string) bool {
@@ -209,6 +306,10 @@ func summarizeResult(requestType, status, raw string) []Fact {
 		if value, ok := payload["MessageResult"]; ok {
 			facts = append(facts, Fact{Label: "Lock screen message", Value: formatValue(value)})
 		}
+	case "InstallProfile":
+		facts = append(facts, Fact{Label: "Profile", Value: "Pay2Own hide admin users"})
+	case "RemoveProfile":
+		facts = append(facts, Fact{Label: "Profile", Value: "Pay2Own hide admin users"})
 	}
 	return facts
 }

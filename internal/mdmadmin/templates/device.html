@@ -84,6 +84,22 @@
           </form>
         </section>
         <section class="panel">
+          <h2 class="muted">Login window</h2>
+          <p class="lede tight">Enter only the account short names to hide. Each submission replaces the previous Pay2Own list. Accounts remain on the Mac. Verify the result on the device before relying on it.</p>
+          <form class="stack-form" method="post" action="/admin/devices/{{.Device.ID}}/commands">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="request_type" value="HideAdminUser">
+            <p><label>Short names <input type="text" name="hidden_users" autocomplete="off" required></label></p>
+            <p class="confirm"><label><input type="checkbox" name="confirm" value="yes" required> Hide these users on the login window</label></p>
+            <button type="submit">Hide admin user</button>
+          </form>
+          <form method="post" action="/admin/devices/{{.Device.ID}}/commands">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="request_type" value="ShowAdminUser">
+            <button type="submit">Show admin users (remove this profile)</button>
+          </form>
+        </section>
+        <section class="panel">
           <h2 class="muted">Lock</h2>
           <p class="lede tight">Lock this Mac remotely. A six-character PIN is optional unless the Mac requires one.</p>
           <form class="stack-form" method="post" action="/admin/devices/{{.Device.ID}}/commands">

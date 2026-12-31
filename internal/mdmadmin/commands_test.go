@@ -3,6 +3,8 @@ package mdmadmin
 import (
 	"strings"
 	"testing"
+
+	"howett.net/plist"
 )
 
 func TestBatteryLevelFormatsAsPercentage(t *testing.T) {
@@ -129,6 +131,63 @@ func TestAvailableOSUpdatesSummary(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing update fact: %#v", facts)
+	}
+}
+
+func TestHideAdminProfileListsNamedUser(t *testing.T) {
+	body, err := commandPlist("11111111-1111-4111-8111-111111111111", "InstallProfile", commandOpts{HiddenUsers: []string{"maintenance", "shop"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "InstallProfile") {
+		t.Fatalf("body %s", body)
+	}
+	var command struct {
+		Command struct {
+			Payload []byte `plist:"Payload"`
+		} `plist:"Command"`
+	}
+	if _, err := plist.Unmarshal(body, &command); err != nil {
+		t.Fatal(err)
+	}
+	var profile struct {
+		PayloadIdentifier string
+		PayloadContent    []struct {
+			PayloadType    string
+			PayloadContent map[string]struct {
+				Forced []struct {
+					Settings map[string][]string `plist:"mcx_preference_settings"`
+				}
+			}
+		}
+	}
+	if _, err := plist.Unmarshal(command.Command.Payload, &profile); err != nil {
+		t.Fatal(err)
+	}
+	if profile.PayloadIdentifier != hideAdminProfileID || len(profile.PayloadContent) != 1 {
+		t.Fatalf("unexpected profile: %#v", profile)
+	}
+	payload := profile.PayloadContent[0]
+	forced := payload.PayloadContent["com.apple.loginwindow"].Forced
+	if payload.PayloadType != "com.apple.ManagedClient.preferences" || len(payload.PayloadContent) != 1 || len(forced) != 1 {
+		t.Fatalf("unexpected payload: %#v", payload)
+	}
+	names := forced[0].Settings["HiddenUsersList"]
+	if len(forced[0].Settings) != 1 || len(names) != 2 || names[0] != "maintenance" || names[1] != "shop" {
+		t.Fatalf("unexpected login preferences: %#v", forced)
+	}
+}
+
+func TestParseHiddenUsersRejectsUnsafeName(t *testing.T) {
+	if _, err := parseHiddenUsers("admin;rm"); err == nil {
+		t.Fatal("expected invalid short name")
+	}
+	users, err := parseHiddenUsers("admin, shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(users) != 2 || users[0] != "admin" || users[1] != "shop" {
+		t.Fatalf("users %#v", users)
 	}
 }
 
